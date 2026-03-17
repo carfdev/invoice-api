@@ -197,3 +197,24 @@ pub async fn get_invoice_documents(
 
     Ok(Json(response_data))
 }
+
+/// PATCH /api/v1/invoices/:id/cancel
+pub async fn cancel_invoice(
+    State(state): State<AppState>,
+    AuthenticatedCompany(company): AuthenticatedCompany,
+    Path(invoice_id): Path<Uuid>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    
+    let invoice = state.invoice_repo.find_by_id(invoice_id).await
+        .map_err(|e| ApiError::InternalServerError(e.to_string()))?
+        .ok_or(ApiError::NotFound)?;
+
+    if invoice.company_id() != company.id() {
+        return Err(ApiError::Forbidden("You do not own this invoice".to_string()));
+    }
+
+    state.invoice_repo.cancel(invoice_id).await
+        .map_err(|e| ApiError::InternalServerError(e.to_string()))?;
+
+    Ok(axum::http::StatusCode::OK)
+}

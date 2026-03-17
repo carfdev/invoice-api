@@ -24,6 +24,7 @@ fn status_to_db(status: &InvoiceStatus) -> String {
         InvoiceStatus::Pending => "Pending".to_string(),
         InvoiceStatus::Generating => "Generating".to_string(),
         InvoiceStatus::Completed => "Completed".to_string(),
+        InvoiceStatus::Cancelled => "Cancelled".to_string(),
         InvoiceStatus::Failed(reason) => format!("Failed:{}", reason),
     }
 }
@@ -33,6 +34,7 @@ fn db_to_status(val: &str) -> InvoiceStatus {
     if val == "Pending" { InvoiceStatus::Pending }
     else if val == "Generating" { InvoiceStatus::Generating }
     else if val == "Completed" { InvoiceStatus::Completed }
+    else if val == "Cancelled" { InvoiceStatus::Cancelled }
     else if val.starts_with("Failed:") {
         InvoiceStatus::Failed(val.trim_start_matches("Failed:").to_string())
     } else {
@@ -114,6 +116,26 @@ impl InvoiceRepository for PostgresInvoiceRepository {
         }).collect();
 
         Ok(invoices)
+    }
+
+    async fn cancel(&self, id: Uuid) -> Result<(), RepositoryError> {
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
+
+        sqlx::query!(
+            r#"
+            UPDATE invoices 
+            SET status = 'Cancelled', updated_at = NOW()
+            WHERE id = $1 AND status IN ('Pending', 'Completed')
+            "#,
+            id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(map_sqlx_error)?;
+
+        tx.commit().await.map_err(map_sqlx_error)?;
+
+        Ok(())
     }
 
     async fn save(&self, invoice: &Invoice) -> Result<(), RepositoryError> {

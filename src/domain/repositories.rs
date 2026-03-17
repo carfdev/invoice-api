@@ -38,6 +38,7 @@ pub trait InvoiceRepository: Send + Sync {
         limit: u32, 
         offset: u32
     ) -> Result<Vec<Invoice>, RepositoryError>;
+    async fn cancel(&self, id: Uuid) -> Result<(), RepositoryError>;
     async fn save(&self, invoice: &Invoice) -> Result<(), RepositoryError>;
 }
 
